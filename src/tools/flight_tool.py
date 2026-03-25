@@ -3,16 +3,19 @@ from typing import Dict, Any, List, Optional
 import os
 import requests
 from datetime import datetime, timedelta
+from pydantic import Field, PrivateAttr
 
 class FlightAPITool(BaseTool):
     """Real flight search using FlightAPI.io"""
     name: str = "FlightAPI.io Flight Search"
     description: str = "Search for real flight options using FlightAPI.io"
-    
-    def __init__(self):
-        super().__init__()
-        self.api_key = os.getenv('FLIGHTAPI_API_KEY')
-        self.base_url = "https://api.flightapi.io"
+    _api_key: str = PrivateAttr(default=None)
+    _base_url: str = PrivateAttr(default="https://api.flightapi.io")
+  
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._api_key = os.getenv('FLIGHT_API_KEY')
+        self._base_url = "https://api.flightapi.io"
         
     def _run(self, origin: str, destination: str, departure_date: str, 
              return_date: Optional[str] = None, adults: int = 1,
@@ -31,7 +34,7 @@ class FlightAPITool(BaseTool):
         Returns:
             List of flight options with details
         """
-        if not self.api_key:
+        if not self._api_key:
             return self._get_mock_flights(origin, destination, departure_date)
         
         try:
@@ -58,10 +61,10 @@ class FlightAPITool(BaseTool):
         """Search for one-way flights"""
         
         # FlightAPI.io flight search endpoint
-        url = f"{self.base_url}/flight/v1/oneway"
+        url = f"{self._base_url}/flight/v1/oneway"
         
         params = {
-            "apikey": self.api_key,
+            "apikey": self._api_key,
             "origin": origin,
             "destination": destination,
             "date": departure_date,
@@ -88,10 +91,10 @@ class FlightAPITool(BaseTool):
         """Search for round-trip flights"""
         
         # FlightAPI.io round trip endpoint
-        url = f"{self.base_url}/flight/v1/roundtrip"
+        url = f"{self._base_url}/flight/v1/roundtrip"
         
         params = {
-            "apikey": self.api_key,
+            "apikey": self._api_key,
             "origin": origin,
             "destination": destination,
             "departureDate": departure_date,
