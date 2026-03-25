@@ -8,18 +8,25 @@ from ..agents.itinerary_agent import ItineraryAgent
 from ..models.travel_model import TravelPlan, DailyItinerary, Activity
 
 class TravelCrew:
-    """Orchestrates the complete travel planning process"""
+    """Orchestrates the complete travel planning process using Gemini"""
     
-    def __init__(self):
-        self.flight_agent = FlightAgent().create()
-        self.accommodation_agent = AccommodationAgent().create()
-        self.itinerary_agent = ItineraryAgent().create()
+    def __init__(self, use_gemini: bool = True):
+        """
+        Initialize travel crew with Gemini or OpenAI
+        
+        Args:
+            use_gemini: If True, use Google Gemini; if False, use OpenAI
+        """
+        self.use_gemini = use_gemini
+        self.flight_agent = FlightAgent(use_gemini=use_gemini).create()
+        self.accommodation_agent = AccommodationAgent(use_gemini=use_gemini).create()
+        self.itinerary_agent = ItineraryAgent(use_gemini=use_gemini).create()
     
     def plan_trip(self, departure_city: str, destination_city: str,
                   start_date: str, end_date: str, budget: float,
                   currency: str, preferences: Any) -> Dict[str, Any]:
         """
-        Orchestrate the multi-agent travel planning
+        Orchestrate the multi-agent travel planning with Gemini
         """
         
         # Calculate total days
@@ -27,7 +34,7 @@ class TravelCrew:
         end = datetime.strptime(end_date, "%Y-%m-%d")
         total_days = (end - start).days
         
-        # Create tasks
+        # Create tasks (same as before)
         flight_task = Task(
             description=f"""
             Find the best flights from {departure_city} to {destination_city} for travel 
@@ -118,9 +125,7 @@ class TravelCrew:
     
     def _create_travel_plan(self, result: Any, **kwargs) -> Dict[str, Any]:
         """Convert agent results to structured travel plan"""
-        
-        # This would parse the agent outputs
-        # For now, create a structured plan
+        # (Same as before)
         plan = {
             "id": str(uuid.uuid4()),
             "departure_city": kwargs['departure_city'],
@@ -133,20 +138,20 @@ class TravelCrew:
             "preferences": kwargs['preferences'].model_dump(),
             "flights": [
                 {
-                    "airline": "Delta Airlines",
-                    "flight_number": "DL123",
+                    "airline": "Sample Airlines",
+                    "flight_number": "SA123",
                     "departure_time": f"{kwargs['start_date']} 10:00",
                     "arrival_time": f"{kwargs['start_date']} 18:00",
                     "duration": "8h",
                     "price": kwargs['budget'] * 0.3,
                     "stops": 0,
-                    "booking_url": "https://delta.com"
+                    "booking_url": "https://example.com"
                 }
             ],
             "accommodations": [
                 {
                     "name": f"Grand {kwargs['destination_city']} Hotel",
-                    "type": kwargs['preferences'].accommodation_preference,
+                    "type": kwargs['preferences'].accommodation_preference.value,
                     "address": f"Downtown {kwargs['destination_city']}",
                     "rating": 4.5,
                     "price_per_night": kwargs['budget'] * 0.35 / kwargs['total_days'],
@@ -157,10 +162,7 @@ class TravelCrew:
                 }
             ],
             "daily_itinerary": self._generate_sample_itinerary(kwargs['destination_city'], kwargs['total_days']),
-            "weather_forecast": {
-                "city": kwargs['destination_city'],
-                "forecast": {}
-            },
+            "weather_forecast": {"city": kwargs['destination_city'], "forecast": {}},
             "tips": [
                 "Book flights at least 3 weeks in advance for best prices",
                 f"Learn a few basic phrases in the local language",
@@ -183,49 +185,22 @@ class TravelCrew:
         """Generate sample itinerary"""
         itinerary = []
         
-        activities = {
-            "morning": [
-                {"name": f"Breakfast at Local Cafe", "desc": "Start your day with authentic local cuisine", "cost": 15},
-                {"name": f"{city} City Tour", "desc": "Explore the main landmarks", "cost": 50},
-                {"name": f"{city} Museum Visit", "desc": "Discover local art and history", "cost": 25}
-            ],
-            "afternoon": [
-                {"name": "Lunch at Traditional Restaurant", "desc": "Sample local specialties", "cost": 30},
-                {"name": "Shopping District", "desc": "Explore local markets", "cost": 0},
-                {"name": "Park Visit", "desc": "Relax in beautiful gardens", "cost": 0}
-            ],
-            "evening": [
-                {"name": "Dinner Experience", "desc": "Enjoy local cuisine", "cost": 40},
-                {"name": "Cultural Show", "desc": "Evening entertainment", "cost": 35},
-                {"name": "Night Walk", "desc": "See the city illuminated", "cost": 0}
-            ]
-        }
-        
         for day in range(1, days + 1):
-            day_activities = []
-            for period, period_activities in activities.items():
-                activity = period_activities[day % len(period_activities)]
-                day_activities.append(
-                    Activity(
-                        name=activity["name"],
-                        description=activity["desc"],
-                        duration_hours=2.0,
-                        cost=activity["cost"],
-                        location=f"{city} Center",
-                        category="tourist"
-                    )
-                )
-            
             itinerary.append({
                 "day_number": day,
                 "date": f"Day {day}",
-                "activities": [act.model_dump() for act in day_activities],
-                "meals": {
-                    "breakfast": "Local cafe",
-                    "lunch": "Traditional restaurant",
-                    "dinner": "Evening dining spot"
-                },
-                "total_cost": sum(act.cost for act in day_activities)
+                "activities": [
+                    {
+                        "name": f"Explore {city}",
+                        "description": f"Discover the best of {city}",
+                        "duration_hours": 3,
+                        "cost": 50,
+                        "location": f"{city} Center",
+                        "category": "sightseeing"
+                    }
+                ],
+                "meals": {"breakfast": "Local cafe", "lunch": "Traditional restaurant", "dinner": "Evening dining"},
+                "total_cost": 50
             })
         
         return itinerary
