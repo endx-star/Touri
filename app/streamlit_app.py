@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import plotly.express as px
 import plotly.graph_objects as go
 from src.models.travel_model import TravelPreferences, TravelStyle, AccommodationPreference, FlightClass, MealPlan
-# from src.crew.travel_crew import TravelCrew
+from src.crew.travel_crew import TravelCrew
 import json
 # from src.utils.pdf_generator import PDFGenerator
 import asyncio
