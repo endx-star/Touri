@@ -180,7 +180,6 @@ def display_travel_plan(plan):
         
         with col3:
             st.metric("Travel Style", plan['preferences']['travel_style'].capitalize())
-            st.metric("Pace", plan['preferences']['pace'].capitalize())
         
         # Budget breakdown chart
         st.subheader("💰 Budget Breakdown")

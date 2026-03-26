@@ -79,7 +79,7 @@ class TravelCrew:
             Preferences:
             - Travel style: {preferences.travel_style}
             - Interests: {', '.join(preferences.interests)}
-            - Pace: {preferences.pace}
+           
             
             For each day, include:
             - Morning, afternoon, and evening activities

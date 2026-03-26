@@ -12,25 +12,36 @@ logger = logging.getLogger(__name__)
 class BaseTravelAgent:
     """Base class for all travel agents with Gemini LLM"""
     
-    def __init__(self, use_gemini: bool = True, model: str = "gemini/gemini-1.5-flash"):
+    # Valid Gemini model names for Google AI Studio
+    GEMINI_MODELS = {
+        "flash": "gemini-2.5-flash",      # Fast, good for most tasks
+        "pro": "gemini-2.5-pro",          # More capable, better reasoning
+    }
+    
+    def __init__(self, use_gemini: bool = True, model: str = "flash"):
         """
-        Initialize base agent with Gemini LLM using CrewAI's LiteLLM format
+        Initialize base agent with Gemini LLM
         
         Args:
             use_gemini: If True, use Gemini; if False, fallback to OpenAI
-            model: Gemini model in LiteLLM format (default: "gemini/gemini-1.5-flash")
-                   Other options: "gemini/gemini-1.5-pro", "gemini/gemini-pro"
+            model: Gemini model type - "flash", "pro", or "flash-8b"
+                   (default: "flash" for gemini-1.5-flash)
         """
         self.use_gemini = use_gemini
-        self.model = model
+        
+        # Get full model name from shorthand
+        if model in self.GEMINI_MODELS:
+            self.model_name = self.GEMINI_MODELS[model]
+        else:
+            self.model_name = model  # Allow direct model name if provided
         
         if use_gemini:
-            # Use Gemini via CrewAI's LiteLLM string format
-            self.llm_string = model
+            # Use Gemini with proper model name
+            self.llm_string = self.model_name
             self._validate_gemini_config()
         else:
             # Fallback to OpenAI (if needed)
-            self.llm_string = "openai/gpt-3.5-turbo"
+            self.llm_string = "gpt-3.5-turbo"
             logger.info("Using OpenAI as fallback LLM")
         
         # Initialize tools (will be overridden by child classes)
@@ -50,7 +61,7 @@ class BaseTravelAgent:
             self.llm_string = None
         else:
             logger.info(f"Gemini API key found: {api_key[:10]}...")
-            logger.info(f"   Using model: {self.model}")
+            logger.info(f"   Using model: {self.model_name}")
     
     def _log_config(self):
         """Log the current configuration"""
@@ -58,8 +69,8 @@ class BaseTravelAgent:
         logger.info("BaseTravelAgent Configuration:")
         
         if self.use_gemini and self.llm_string:
-            logger.info(f"LLM: {self.llm_string}")
-            logger.info(f"Format: CrewAI LiteLLM string")
+            logger.info(f"LLM: Google Gemini - {self.model_name}")
+            logger.info(f"Format: Direct model name for CrewAI")
         elif self.use_gemini and not self.llm_string:
             logger.warning("Gemini: Not configured (missing API key)")
         else:
@@ -72,7 +83,7 @@ class BaseTravelAgent:
         Get the LLM string for CrewAI
         
         Returns:
-            LLM string in LiteLLM format, or None if not available
+            LLM string (model name) or None if not available
         """
         return self.llm_string
     
@@ -101,7 +112,7 @@ class BaseTravelAgent:
                 goal=goal,
                 backstory=backstory,
                 tools=final_tools,
-                llm=llm_string,  # String in LiteLLM format
+                llm=llm_string,  # Direct model name
                 verbose=verbose,
                 allow_delegation=True,
                 max_iter=3,
@@ -127,7 +138,8 @@ class BaseTravelAgent:
 
 # Convenience function
 def create_base_agent(role: str, goal: str, backstory: str, 
-                       tools: Optional[List] = None) -> Agent:
+                       tools: Optional[List] = None, 
+                       model: str = "flash") -> Agent:
     """
     Convenience function to create a base agent with Gemini
     
@@ -136,9 +148,10 @@ def create_base_agent(role: str, goal: str, backstory: str,
         goal: Agent's goal
         backstory: Agent's backstory
         tools: List of tools
+        model: Gemini model - "flash", "pro"
     
     Returns:
         Configured CrewAI Agent
     """
-    base = BaseTravelAgent(use_gemini=True)
+    base = BaseTravelAgent(use_gemini=True, model=model)
     return base.create_agent(role, goal, backstory, tools)

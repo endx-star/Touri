@@ -56,3 +56,5 @@ travel_plans/
 # Temporary files
 tmp/
 temp/
+
+test.py

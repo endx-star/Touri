@@ -7,8 +7,8 @@ from ..tools.currency_tool import CurrencyConverterTool
 class ItineraryAgent(BaseTravelAgent):
     """Agent specialized in creating day-by-day plans using Gemini"""
     
-    def __init__(self, use_gemini: bool = True):
-        super().__init__(use_gemini=use_gemini)
+    def __init__(self, use_gemini: bool = True, model: str="flash"):
+        super().__init__(use_gemini=use_gemini, model=model)
         self.weather_tool = WeatherTool()
         self.currency_tool = CurrencyConverterTool()
         # self.maps_tool = MapsTool()

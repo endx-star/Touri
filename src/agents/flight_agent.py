@@ -5,8 +5,8 @@ from ..tools.flight_tool import FlightAPITool
 class FlightAgent(BaseTravelAgent):
     """Agent specialized in flight search using Gemini"""
     
-    def __init__(self, use_gemini: bool = True):
-        super().__init__(use_gemini=use_gemini)
+    def __init__(self, use_gemini: bool = True, model: str="flash"):
+        super().__init__(use_gemini=use_gemini, model=model)
         self.flight_tool = FlightAPITool()
         self.tools = [self.flight_tool]
     

@@ -6,8 +6,8 @@ from ..tools.booking_tool import BookingComTool
 class AccommodationAgent(BaseTravelAgent):
     """Agent specialized in accommodation search using Gemini"""
     
-    def __init__(self, use_gemini: bool = True):
-        super().__init__(use_gemini=use_gemini)
+    def __init__(self, use_gemini: bool = True, model: str="flash"):
+        super().__init__(use_gemini=use_gemini, model=model)
         self.booking_tool = BookingComTool()
         # self.maps_tool = MapsTool()
         # self.tools = [self.booking_tool, self.maps_tool]
