@@ -3,10 +3,10 @@ from crewai import Agent
 from ..tools.flight_tool import FlightAPITool
 
 class FlightAgent(BaseTravelAgent):
-    """Agent specialized in flight search using Gemini"""
+    """Agent specialized in flight search using Groq"""
     
-    def __init__(self, use_gemini: bool = True, model: str="flash"):
-        super().__init__(use_gemini=use_gemini, model=model)
+    def __init__(self, model: str = "llama-70b", temperature: float = 0.7):
+        super().__init__(model=model, temperature=temperature)
         self.flight_tool = FlightAPITool()
         self.tools = [self.flight_tool]
     

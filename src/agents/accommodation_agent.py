@@ -4,14 +4,15 @@ from ..tools.booking_tool import BookingComTool
 # from ..tools.maps_tool import MapsTool
 
 class AccommodationAgent(BaseTravelAgent):
-    """Agent specialized in accommodation search using Gemini"""
+    """Agent specialized in accommodation search using Groq"""
     
-    def __init__(self, use_gemini: bool = True, model: str="flash"):
-        super().__init__(use_gemini=use_gemini, model=model)
+    def __init__(self, model: str = "llama-70b", temperature: float = 0.7):
+        super().__init__(model=model, temperature=temperature)
         self.booking_tool = BookingComTool()
         # self.maps_tool = MapsTool()
         # self.tools = [self.booking_tool, self.maps_tool]
         self.tools = [self.booking_tool]
+
 
     
     def create(self) -> Agent:

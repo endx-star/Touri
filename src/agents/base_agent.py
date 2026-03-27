@@ -1,5 +1,5 @@
 """
-Base Travel Agent with Gemini LLM (CrewAI-compatible)
+Base Travel Agent with Groq LLM (Fast inference, no OpenAI)
 """
 
 from crewai import Agent
@@ -10,39 +10,36 @@ import logging
 logger = logging.getLogger(__name__)
 
 class BaseTravelAgent:
-    """Base class for all travel agents with Gemini LLM"""
+    """Base class for all travel agents with Groq LLM"""
     
-    # Valid Gemini model names for Google AI Studio
-    GEMINI_MODELS = {
-        "flash": "gemini-2.5-flash",      # Fast, good for most tasks
-        "pro": "gemini-2.5-pro",          # More capable, better reasoning
+    # Groq available models
+    GROQ_MODELS = {
+        "llama-70b": "llama-3.3-70b-versatile",     # Most capable
+        "llama-8b": "llama-3.1-8b-instant",         # Fast, good for most tasks
+        "mixtral": "mixtral-8x7b-32768",              # Good balance
+        "gemma": "gemma2-9b-it",                     # Lightweight
+        "deepseek-r1": "deepseek-r1-distill-llama-70b",  # Reasoning
+        "qwen": "qwen-2.5-32b",                      # High performance
     }
     
-    def __init__(self, use_gemini: bool = True, model: str = "flash"):
+    def __init__(self, model: str = "llama-70b", temperature: float = 0.7):
         """
-        Initialize base agent with Gemini LLM
+        Initialize base agent with Groq LLM
         
         Args:
-            use_gemini: If True, use Gemini; if False, fallback to OpenAI
-            model: Gemini model type - "flash", "pro", or "flash-8b"
-                   (default: "flash" for gemini-1.5-flash)
+            model: Groq model type - "llama-70b", "llama-8b", "mixtral", "gemma", "deepseek-r1", "qwen"
+            temperature: Temperature for generation (0.0 to 1.0)
         """
-        self.use_gemini = use_gemini
+        self.temperature = temperature
         
         # Get full model name from shorthand
-        if model in self.GEMINI_MODELS:
-            self.model_name = self.GEMINI_MODELS[model]
+        if model in self.GROQ_MODELS:
+            self.model_name = self.GROQ_MODELS[model]
         else:
             self.model_name = model  # Allow direct model name if provided
         
-        if use_gemini:
-            # Use Gemini with proper model name
-            self.llm_string = self.model_name
-            self._validate_gemini_config()
-        else:
-            # Fallback to OpenAI (if needed)
-            self.llm_string = "gpt-3.5-turbo"
-            logger.info("Using OpenAI as fallback LLM")
+        # Validate Groq configuration
+        self._validate_groq_config()
         
         # Initialize tools (will be overridden by child classes)
         self.tools = []
@@ -50,31 +47,33 @@ class BaseTravelAgent:
         # Log configuration
         self._log_config()
     
-    def _validate_gemini_config(self):
-        """Validate Gemini API key is configured"""
-        api_key = os.getenv('GEMINI_API_KEY')
+    def _validate_groq_config(self):
+        """Validate Groq API key is configured"""
+        api_key = os.getenv('GROQ_API_KEY')
         
         if not api_key:
-            logger.warning("GEMINI_API_KEY not found in environment variables!")
-            logger.warning("   Please add it to your .env file")
-            logger.warning("   Get your key from: https://makersuite.google.com/app/apikey")
+            logger.error("❌ GROQ_API_KEY not found in environment variables!")
+            logger.error("   Please add it to your .env file")
+            logger.error("   Get your key from: https://console.groq.com/keys")
             self.llm_string = None
         else:
-            logger.info(f"Gemini API key found: {api_key[:10]}...")
-            logger.info(f"   Using model: {self.model_name}")
+            logger.info(f"✅ Groq API key found: {api_key[:10]}...")
+            # Set the LLM string with groq/ prefix for LiteLLM
+            self.llm_string = f"groq/{self.model_name}"
     
     def _log_config(self):
         """Log the current configuration"""
         logger.info("=" * 50)
         logger.info("BaseTravelAgent Configuration:")
         
-        if self.use_gemini and self.llm_string:
-            logger.info(f"LLM: Google Gemini - {self.model_name}")
-            logger.info(f"Format: Direct model name for CrewAI")
-        elif self.use_gemini and not self.llm_string:
-            logger.warning("Gemini: Not configured (missing API key)")
+        if self.llm_string:
+            logger.info(f"✅ LLM Provider: Groq")
+            logger.info(f"   Model: {self.model_name}")
+            logger.info(f"   Temperature: {self.temperature}")
+            logger.info(f"   Format: {self.llm_string}")
         else:
-            logger.info(f"LLM: {self.llm_string}")
+            logger.warning("❌ Groq: Not configured (missing API key)")
+            logger.info("   No OpenAI fallback - will use mock responses")
         
         logger.info("=" * 50)
     
@@ -83,14 +82,16 @@ class BaseTravelAgent:
         Get the LLM string for CrewAI
         
         Returns:
-            LLM string (model name) or None if not available
+            LLM string (groq/{model_name}) or None if not available
         """
         return self.llm_string
     
     def create_agent(self, role: str, goal: str, backstory: str, 
-                     tools: Optional[List] = None, verbose: bool = True) -> Agent:
+                     tools: Optional[List] = None, verbose: bool = True,
+                     allow_delegation: bool = True,
+                     max_iter: int = 3) -> Agent:
         """
-        Create a configured agent with Gemini LLM
+        Create a configured agent with Groq LLM
         
         Args:
             role: Agent's role/title
@@ -98,6 +99,8 @@ class BaseTravelAgent:
             backstory: Agent's background narrative
             tools: List of tools the agent can use
             verbose: Enable verbose logging
+            allow_delegation: Allow agent to delegate tasks
+            max_iter: Maximum iterations for the agent
         
         Returns:
             Configured CrewAI Agent
@@ -106,52 +109,59 @@ class BaseTravelAgent:
         llm_string = self.get_llm()
         
         if llm_string:
-            # Pass the LLM as a string - CrewAI/LiteLLM handles the rest
+            # Pass the LLM as a string with groq/ prefix for LiteLLM
             agent = Agent(
                 role=role,
                 goal=goal,
                 backstory=backstory,
                 tools=final_tools,
-                llm=llm_string,  # Direct model name
+                llm=llm_string,  # Format: groq/llama-3.3-70b-versatile
                 verbose=verbose,
-                allow_delegation=True,
-                max_iter=3,
-                memory=True
+                allow_delegation=allow_delegation,
+                max_iter=max_iter,
+                memory=False,  # IMPORTANT: Disable memory to avoid OpenAI embeddings
             )
-            logger.debug(f"Created agent '{role}' with LLM: {llm_string}")
+            logger.debug(f"Created agent '{role}' with Groq LLM: {self.model_name}")
         else:
-            # Fallback: Create agent without LLM (will use mock responses)
-            logger.warning(f"Creating agent '{role}' without LLM - Gemini not configured")
+            # No LLM available - will use mock responses (NO OPENAI FALLBACK)
+            logger.warning(f"Creating agent '{role}' without LLM - using mock mode")
+            logger.warning(f"No OpenAI fallback - Groq API key required for real responses")
             agent = Agent(
                 role=role,
                 goal=goal,
                 backstory=backstory,
                 tools=final_tools,
                 verbose=verbose,
-                allow_delegation=True,
-                max_iter=3,
-                memory=True
+                allow_delegation=allow_delegation,
+                max_iter=max_iter,
+                memory=False,
             )
         
         return agent
+    
+    def get_available_models(self) -> dict:
+        """Get available Groq models"""
+        return self.GROQ_MODELS
 
 
 # Convenience function
 def create_base_agent(role: str, goal: str, backstory: str, 
                        tools: Optional[List] = None, 
-                       model: str = "flash") -> Agent:
+                       model: str = "llama-70b",
+                       temperature: float = 0.7) -> Agent:
     """
-    Convenience function to create a base agent with Gemini
+    Convenience function to create a base agent with Groq
     
     Args:
         role: Agent's role
         goal: Agent's goal
         backstory: Agent's backstory
         tools: List of tools
-        model: Gemini model - "flash", "pro"
+        model: Groq model - "llama-70b", "llama-8b", "mixtral", "gemma", "deepseek-r1", "qwen"
+        temperature: Temperature for generation
     
     Returns:
         Configured CrewAI Agent
     """
-    base = BaseTravelAgent(use_gemini=True, model=model)
+    base = BaseTravelAgent(model=model, temperature=temperature)
     return base.create_agent(role, goal, backstory, tools)

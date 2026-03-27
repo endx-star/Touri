@@ -6,7 +6,7 @@ import plotly.graph_objects as go
 from src.models.travel_model import TravelPreferences, TravelStyle, AccommodationPreference, FlightClass, MealPlan
 from src.crew.travel_crew import TravelCrew
 import json
-# from src.utils.pdf_generator import PDFGenerator
+from src.utils.pdf_generator import PDFGenerator
 import asyncio
 
 # Page configuration
@@ -61,7 +61,7 @@ if 'adjustment_mode' not in st.session_state:
 
 def main():
     # Header
-    st.markdown('<h1 class="main-header">✈️ AI Travel Planner</h1>', unsafe_allow_html=True)
+    st.markdown('<h1 class="main-header">AI Travel Planner</h1>', unsafe_allow_html=True)
     st.markdown("### Your Personal AI-Powered Travel Assistant")
     
     # Sidebar for inputs
@@ -115,11 +115,11 @@ def main():
         )
         
         # Generate plan button
-        generate_button = st.button("🚀 Generate Travel Plan", type="primary", use_container_width=True)
+        generate_button = st.button("Generate Travel Plan", type="primary", width='stretch')
     
     # Main content area
     if generate_button:
-        with st.spinner("🤖 AI Agents are planning your perfect trip..."):
+        with st.spinner("AI Agents are planning your perfect trip..."):
             # Create preferences object
             preferences = TravelPreferences(
                 travel_style=TravelStyle(travel_style),
@@ -190,7 +190,7 @@ def display_travel_plan(plan):
             names=list(budget_data.keys()),
             title="Budget Distribution"
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width='stretch')
         
         # Weather forecast
         if plan.get('weather_forecast'):
@@ -262,7 +262,7 @@ def display_travel_plan(plan):
     col1, col2, col3 = st.columns(3)
     
     with col1:
-        if st.button("📥 Download PDF Plan", use_container_width=True):
+        if st.button("📥 Download PDF Plan", width='stretch'):
             with st.spinner("Generating PDF..."):
                 pdf = PDFGenerator.generate_travel_plan(plan)
                 st.download_button(
@@ -273,12 +273,12 @@ def display_travel_plan(plan):
                 )
     
     with col2:
-        if st.button("🔄 Request Adjustments", use_container_width=True):
+        if st.button("🔄 Request Adjustments", width='stretch'):
             st.session_state.adjustment_mode = True
             st.rerun()
     
     with col3:
-        if st.button("✨ New Plan", use_container_width=True):
+        if st.button("✨ New Plan", width='stretch'):
             st.session_state.travel_plan = None
             st.session_state.adjustment_mode = False
             st.rerun()

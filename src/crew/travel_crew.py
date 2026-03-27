@@ -1,40 +1,49 @@
 from crewai import Crew, Process, Task
-from typing import Dict, Any, List
+from typing import Dict, Any
 import uuid
 from datetime import datetime
 from ..agents.flight_agent import FlightAgent
 from ..agents.accommodation_agent import AccommodationAgent
 from ..agents.itinerary_agent import ItineraryAgent
-from ..models.travel_model import TravelPlan, DailyItinerary, Activity
+from ..models.travel_model import TravelPlan
+import os
+import logging
+
+logger = logging.getLogger(__name__)
 
 class TravelCrew:
-    """Orchestrates the complete travel planning process using Gemini"""
+    """Orchestrates the complete travel planning process with Groq LLM"""
     
-    def __init__(self, use_gemini: bool = True):
+    def __init__(self, model: str = "llama-70b", temperature: float = 0.7):
         """
-        Initialize travel crew with Gemini or OpenAI
+        Initialize travel crew with Groq LLM
         
         Args:
-            use_gemini: If True, use Google Gemini; if False, use OpenAI
+            model: Groq model to use
+            temperature: Temperature for generation
         """
-        self.use_gemini = use_gemini
-        self.flight_agent = FlightAgent(use_gemini=use_gemini).create()
-        self.accommodation_agent = AccommodationAgent(use_gemini=use_gemini).create()
-        self.itinerary_agent = ItineraryAgent(use_gemini=use_gemini).create()
+        # Validate Groq configuration at startup
+        if not os.getenv('GROQ_API_KEY'):
+            logger.error("❌ GROQ_API_KEY not found! Please add it to .env")
+            logger.error("   Get your key from: https://console.groq.com/keys")
+        
+        # Create agents with Groq LLM (NO OPENAI FALLBACK)
+        self.flight_agent = FlightAgent(model=model, temperature=temperature).create()
+        self.accommodation_agent = AccommodationAgent(model=model, temperature=temperature).create()
+        self.itinerary_agent = ItineraryAgent(model=model, temperature=temperature).create()
+        
+        logger.info(f"🚀 Travel Crew initialized with Groq model: {model}")
     
     def plan_trip(self, departure_city: str, destination_city: str,
                   start_date: str, end_date: str, budget: float,
                   currency: str, preferences: Any) -> Dict[str, Any]:
-        """
-        Orchestrate the multi-agent travel planning with Gemini
-        """
+        """Orchestrate the multi-agent travel planning"""
         
-        # Calculate total days
         start = datetime.strptime(start_date, "%Y-%m-%d")
         end = datetime.strptime(end_date, "%Y-%m-%d")
         total_days = (end - start).days
         
-        # Create tasks (same as before)
+        # Create tasks
         flight_task = Task(
             description=f"""
             Find the best flights from {departure_city} to {destination_city} for travel 
@@ -79,7 +88,6 @@ class TravelCrew:
             Preferences:
             - Travel style: {preferences.travel_style}
             - Interests: {', '.join(preferences.interests)}
-           
             
             For each day, include:
             - Morning, afternoon, and evening activities
@@ -102,7 +110,8 @@ class TravelCrew:
             agents=[self.flight_agent, self.accommodation_agent, self.itinerary_agent],
             tasks=[flight_task, accommodation_task, itinerary_task],
             process=Process.sequential,
-            verbose=True
+            verbose=True,
+            tracing=True
         )
         
         # Execute planning
@@ -125,7 +134,6 @@ class TravelCrew:
     
     def _create_travel_plan(self, result: Any, **kwargs) -> Dict[str, Any]:
         """Convert agent results to structured travel plan"""
-        # (Same as before)
         plan = {
             "id": str(uuid.uuid4()),
             "departure_city": kwargs['departure_city'],
@@ -165,7 +173,7 @@ class TravelCrew:
             "weather_forecast": {"city": kwargs['destination_city'], "forecast": {}},
             "tips": [
                 "Book flights at least 3 weeks in advance for best prices",
-                f"Learn a few basic phrases in the local language",
+                "Learn a few basic phrases in the local language",
                 "Check visa requirements before traveling",
                 "Pack layers for variable weather conditions"
             ]
@@ -181,10 +189,9 @@ class TravelCrew:
         
         return plan
     
-    def _generate_sample_itinerary(self, city: str, days: int) -> List[Dict]:
+    def _generate_sample_itinerary(self, city: str, days: int) -> list:
         """Generate sample itinerary"""
         itinerary = []
-        
         for day in range(1, days + 1):
             itinerary.append({
                 "day_number": day,
@@ -199,8 +206,11 @@ class TravelCrew:
                         "category": "sightseeing"
                     }
                 ],
-                "meals": {"breakfast": "Local cafe", "lunch": "Traditional restaurant", "dinner": "Evening dining"},
+                "meals": {
+                    "breakfast": "Local cafe",
+                    "lunch": "Traditional restaurant",
+                    "dinner": "Evening dining"
+                },
                 "total_cost": 50
             })
-        
         return itinerary

@@ -5,15 +5,16 @@ from ..tools.currency_tool import CurrencyConverterTool
 # from ..tools.maps_tool import MapsTool
 
 class ItineraryAgent(BaseTravelAgent):
-    """Agent specialized in creating day-by-day plans using Gemini"""
+    """Agent specialized in creating day-by-day plans using Groq"""
     
-    def __init__(self, use_gemini: bool = True, model: str="flash"):
-        super().__init__(use_gemini=use_gemini, model=model)
+    def __init__(self, model: str = "llama-70b", temperature: float = 0.7):
+        super().__init__(model=model, temperature=temperature)
         self.weather_tool = WeatherTool()
         self.currency_tool = CurrencyConverterTool()
         # self.maps_tool = MapsTool()
-                    # self.tools = [self.weather_tool, self.currency_tool, self.maps_tool]
+        # self.tools = [self.weather_tool, self.currency_tool, self.maps_tool]
         self.tools = [self.weather_tool, self.currency_tool]
+
     def create(self) -> Agent:
         return self.create_agent(
             role="Itinerary Planner",

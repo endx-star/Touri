@@ -34,6 +34,7 @@ class FlightAPITool(BaseTool):
         Returns:
             List of flight options with details
         """
+        print(self._api_key)
         if not self._api_key:
             return self._get_mock_flights(origin, destination, departure_date)
         
@@ -71,19 +72,17 @@ class FlightAPITool(BaseTool):
             "adults": adults,
             "cabinClass": travel_class.upper(),
             "currency": "USD",
-            "limit": 10
+            "limit": 3
         }
         
         response = requests.get(url, params=params)
         data = response.json()
-        
         flights = []
         
         if data.get('status') == 'success' and data.get('data'):
             for flight in data['data'][:10]:
                 flight_info = self._parse_flight_data(flight)
                 flights.append(flight_info)
-        
         return flights if flights else self._get_mock_flights(origin, destination, departure_date)
     
     def _search_round_trip(self, origin: str, destination: str, departure_date: str,
@@ -102,7 +101,7 @@ class FlightAPITool(BaseTool):
             "adults": adults,
             "cabinClass": travel_class.upper(),
             "currency": "USD",
-            "limit": 10
+            "limit": 3
         }
         
         response = requests.get(url, params=params)

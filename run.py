@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Main entry point for the AI Travel Planner with Gemini
+Main entry point for the AI Travel Planner with Groq
 """
 
 import os
@@ -16,9 +16,9 @@ def check_environment():
     """Check if all required environment variables are set"""
     load_dotenv()
     
-    # Now using Gemini instead of OpenAI as primary
+    # Now using Groq instead of OpenAI as primary
     required_keys = {
-        'GEMINI_API_KEY': 'Google Gemini API key for AI agents',
+        'GROQ_API_KEY': 'Groq API key for AI agents',
     }
     
     missing_required = []
@@ -55,7 +55,7 @@ def main():
         print(f"Error: Could not find streamlit_app.py at {streamlit_app_path}")
         sys.exit(1)
     
-    print("Launching Travel Planner UI with Gemini AI...")
+    print("Launching Travel Planner UI with Groq AI...")
     print("Opening browser at http://localhost:8501")
     print("Press Ctrl+C to stop the application")
     print()
