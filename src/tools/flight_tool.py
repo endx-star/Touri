@@ -63,7 +63,6 @@ class FlightAPITool(BaseTool):
         
         # FlightAPI.io flight search endpoint
         url = f"{self._base_url}/flight/v1/oneway"
-        
         params = {
             "apikey": self._api_key,
             "origin": origin,
@@ -76,6 +75,7 @@ class FlightAPITool(BaseTool):
         }
         
         response = requests.get(url, params=params)
+
         data = response.json()
         flights = []
         
