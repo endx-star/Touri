@@ -79,165 +79,92 @@ class FlightAPITool(BaseTool):
 
     def _search_one_way(self, origin: str, destination: str, departure_date: str,
                         adults: int, travel_class: str) -> List[Dict[str, Any]]:
-        """Search for one-way flights"""
-
-        # FlightAPI.io flight search endpoint
-        url = f"{self._base_url}/flight/v1/oneway"
-        params = {
-            "apikey": self._api_key,
-            "origin": origin,
-            "destination": destination,
-            "date": departure_date,
-            "adults": adults,
-            "cabinClass": travel_class.upper(),
-            "currency": "USD",
-            "limit": 3
-        }
-
-        response = requests.get(url, params=params)
-        flights = []
+        """Search for one-way flights using correct FlightAPI.io path-param URL"""
+        cabin = travel_class.capitalize()  # Economy, Business, First
+        url = f"{self._base_url}/onewaytrip/{self._api_key}/{origin}/{destination}/{departure_date}/{adults}/0/0/{cabin}/USD"
 
         try:
+            response = requests.get(url, timeout=15)
             data = response.json()
         except Exception:
-            return flights
+            return self._get_mock_flights(origin, destination, departure_date)
 
-        if data.get('status') == 'success' and data.get('data'):
-            for flight in data['data'][:10]:
-                flight_info = self._parse_flight_data(flight)
-                flights.append(flight_info)
-        return flights if flights else self._get_mock_flights(origin, destination, departure_date)
+        flights = self._parse_flight_data(data)
+        return flights 
 
     def _search_round_trip(self, origin: str, destination: str, departure_date: str,
                            return_date: str, adults: int, travel_class: str) -> List[Dict[str, Any]]:
-        """Search for round-trip flights"""
-
-        # FlightAPI.io round trip endpoint
-        url = f"{self._base_url}/flight/v1/roundtrip"
-
-        params = {
-            "apikey": self._api_key,
-            "origin": origin,
-            "destination": destination,
-            "departureDate": departure_date,
-            "returnDate": return_date,
-            "adults": adults,
-            "cabinClass": travel_class.upper(),
-            "currency": "USD",
-            "limit": 3
-        }
-
-        response = requests.get(url, params=params)
-        flights = []
+        """Search for round-trip flights using correct FlightAPI.io path-param URL"""
+        cabin = travel_class.capitalize()
+        url = f"{self._base_url}/roundtrip/{self._api_key}/{origin}/{destination}/{departure_date}/{return_date}/{adults}/0/0/{cabin}/USD"
 
         try:
+            response = requests.get(url, timeout=15)
             data = response.json()
         except Exception:
-            return flights
+            return []
 
-        if data.get('status') == 'success' and data.get('data'):
-            for flight in data['data'][:10]:
-                flight_info = self._parse_round_trip_flight(flight)
-                flights.append(flight_info)
+        flights = self._parse_flight_data(data)
+        return flights if flights else self._get_mock_flights(origin, destination, departure_date)
 
-        return flights
+    def _parse_flight_data(self, data: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Parse FlightAPI.io response into a list of flight dicts.
 
-    def _parse_flight_data(self, flight: Dict[str, Any]) -> Dict[str, Any]:
-        """Parse flight data from FlightAPI.io response"""
+        Response shape:
+          itineraries[]: { id, leg_ids[], pricing_options[{ price.amount, items[{url}] }] }
+          legs[]:        { id, departure, arrival, duration(mins), stop_count, segment_ids[] }
+          segments[]:    { id, origin_place_id, destination_place_id, departure, arrival,
+                           marketing_carrier_id, marketing_flight_number }
+          carriers[]:    { id, name, iata }
+          places[]:      { id, iata, name }
+        """
+        itineraries = data.get('itineraries', [])
+        legs_map = {l['id']: l for l in data.get('legs', [])}
+        segments_map = {s['id']: s for s in data.get('segments', [])}
+        carriers_map = {c['id']: c for c in data.get('carriers', [])}
+        places_map = {p['id']: p for p in data.get('places', [])}
 
-        # Get the first itinerary
-        itinerary = flight.get('itineraries', [{}])[0]
-        segments = itinerary.get('segments', [])
+        results = []
+        for itin in itineraries[:5]:
+            leg_ids = itin.get('leg_ids', [])
+            if not leg_ids:
+                continue
+            leg = legs_map.get(leg_ids[0], {})
+            seg_ids = leg.get('segment_ids', [])
+            first_seg = segments_map.get(seg_ids[0], {}) if seg_ids else {}
+            last_seg = segments_map.get(seg_ids[-1], {}) if seg_ids else {}
 
-        # Extract airline info
-        first_segment = segments[0] if segments else {}
-        airline = first_segment.get('carrier', {}).get(
-            'name', 'Unknown Airline')
+            carrier = carriers_map.get(first_seg.get('marketing_carrier_id'), {})
+            airline = carrier.get('name', carrier.get('iata', 'Unknown'))
 
-        # Calculate total duration
-        total_duration = itinerary.get('duration', '0h')
+            origin_place = places_map.get(leg.get('origin_place_id'), {})
+            dest_place = places_map.get(leg.get('destination_place_id'), {})
 
-        # Get departure and arrival times
-        departure_time = first_segment.get('departure', {}).get('at', '')
-        arrival_time = segments[-1].get('arrival',
-                                        {}).get('at', '') if segments else ''
+            duration_mins = leg.get('duration', 0)
+            duration_str = f"{duration_mins // 60}h {duration_mins % 60}m" if duration_mins else ''
 
-        # Get price
-        price_info = flight.get('price', {})
-        price = price_info.get('grandTotal', price_info.get('total', 0))
+            pricing = itin.get('pricing_options', [{}])[0]
+            price = pricing.get('price', {}).get('amount', 0)
+            booking_url = None
+            items = pricing.get('items', [])
+            if items:
+                booking_url = items[0].get('url')
 
-        # Count stops
-        stops = len(segments) - 1
-
-        # Build segments list
-        segments_list = []
-        for segment in segments:
-            segments_list.append({
-                "departure": segment.get('departure', {}).get('iataCode', ''),
-                "departure_time": segment.get('departure', {}).get('at', ''),
-                "arrival": segment.get('arrival', {}).get('iataCode', ''),
-                "arrival_time": segment.get('arrival', {}).get('at', ''),
-                "carrier": segment.get('carrier', {}).get('code', ''),
-                "flight_number": segment.get('number', ''),
-                "duration": segment.get('duration', '')
+            results.append({
+                "airline": airline,
+                "flight_number": f"{carrier.get('iata','')}{first_seg.get('marketing_flight_number','')}",
+                "price": float(price),
+                "currency": "USD",
+                "departure_time": leg.get('departure', first_seg.get('departure', '')),
+                "arrival_time": leg.get('arrival', last_seg.get('arrival', '')),
+                "duration": duration_str,
+                "stops": leg.get('stop_count', len(seg_ids) - 1),
+                "origin": origin_place.get('iata', ''),
+                "destination": dest_place.get('iata', ''),
+                "booking_url": booking_url
             })
 
-        return {
-            "airline": airline,
-            "price": float(price) if price else 0,
-            "currency": price_info.get('currency', 'USD'),
-            "departure_time": departure_time,
-            "arrival_time": arrival_time,
-            "duration": total_duration,
-            "stops": stops,
-            "segments": segments_list,
-            "booking_url": self._get_booking_url(flight)
-        }
-
-    def _parse_round_trip_flight(self, flight: Dict[str, Any]) -> Dict[str, Any]:
-        """Parse round-trip flight data"""
-
-        itineraries = flight.get('itineraries', [])
-        outbound = itineraries[0] if len(itineraries) > 0 else {}
-        inbound = itineraries[1] if len(itineraries) > 1 else {}
-
-        outbound_segments = outbound.get('segments', [])
-        inbound_segments = inbound.get('segments', [])
-
-        # Outbound info
-        first_outbound = outbound_segments[0] if outbound_segments else {}
-        outbound_airline = first_outbound.get(
-            'carrier', {}).get('name', 'Unknown')
-
-        # Inbound info
-        first_inbound = inbound_segments[0] if inbound_segments else {}
-        inbound_airline = first_inbound.get(
-            'carrier', {}).get('name', 'Unknown')
-
-        # Get price
-        price_info = flight.get('price', {})
-        total_price = price_info.get('grandTotal', price_info.get('total', 0))
-
-        return {
-            "airline": f"{outbound_airline} / {inbound_airline}",
-            "price": float(total_price) if total_price else 0,
-            "currency": price_info.get('currency', 'USD'),
-            "outbound": {
-                "departure_time": first_outbound.get('departure', {}).get('at', ''),
-                "arrival_time": outbound_segments[-1].get('arrival', {}).get('at', '') if outbound_segments else '',
-                "duration": outbound.get('duration', ''),
-                "stops": len(outbound_segments) - 1,
-                "segments": outbound_segments
-            },
-            "inbound": {
-                "departure_time": first_inbound.get('departure', {}).get('at', ''),
-                "arrival_time": inbound_segments[-1].get('arrival', {}).get('at', '') if inbound_segments else '',
-                "duration": inbound.get('duration', ''),
-                "stops": len(inbound_segments) - 1,
-                "segments": inbound_segments
-            },
-            "booking_url": self._get_booking_url(flight)
-        }
+        return results
 
     def _get_booking_url(self, flight: Dict[str, Any]) -> str:
         """Generate booking URL if available"""
