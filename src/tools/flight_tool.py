@@ -105,7 +105,7 @@ class FlightAPITool(BaseTool):
             return []
 
         flights = self._parse_flight_data(data)
-        return flights if flights else self._get_mock_flights(origin, destination, departure_date)
+        return flights 
 
     def _parse_flight_data(self, data: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Parse FlightAPI.io response into a list of flight dicts.

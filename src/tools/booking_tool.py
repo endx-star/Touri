@@ -34,20 +34,7 @@ class BookingComTool(BaseTool):
         api_key = os.getenv('RAPIDAPI_KEY')
 
         if not api_key:
-            return json.dumps({
-                "success": False,
-                "error": "RAPIDAPI_KEY not configured"
-            })
-
-        url = "https://booking-com.p.rapidapi.com/v1/hotels/search"
-
-        querystring = {
-            "city": city,
-            "checkin_date": check_in,
-            "checkout_date": check_out,
-            "room_number": rooms,
-            "currency_code": "USD"
-        }
+            return json.dumps({"success": False, "error": "RAPIDAPI_KEY not configured"})
 
         headers = {
             "X-RapidAPI-Key": api_key,
@@ -55,35 +42,63 @@ class BookingComTool(BaseTool):
         }
 
         try:
-            response = requests.get(url, headers=headers, params=querystring)
-            data = response.json()
+            # Step 1: resolve city name to dest_id
+            loc_resp = requests.get(
+                "https://booking-com.p.rapidapi.com/v1/hotels/locations",
+                headers=headers,
+                params={"name": city, "locale": "en-gb"},
+                timeout=10
+            )
+            locations = loc_resp.json()
+            if not locations:
+                return json.dumps({"success": False, "error": f"No location found for '{city}'"})
 
-            nights = self._days_between(check_in, check_out)
+            dest_id = locations[0].get('dest_id')
+            dest_type = locations[0].get('dest_type', 'city')
+
+            # Step 2: search hotels
+            search_resp = requests.get(
+                "https://booking-com.p.rapidapi.com/v1/hotels/search",
+                headers=headers,
+                params={
+                    "dest_id": dest_id,
+                    "dest_type": dest_type,
+                    "checkin_date": check_in,
+                    "checkout_date": check_out,
+                    "adults_number": 2,
+                    "room_number": rooms,
+                    "currency": "USD",
+                    "locale": "en-gb",
+                    "order_by": "popularity",
+                    "filter_by_currency": "USD",
+                    "price_min": price_min,
+                    "price_max": price_max,
+                    "page_number": 0,
+                    "units": "metric"
+                },
+                timeout=15
+            )
+            data = search_resp.json()
+            nights = self._days_between(check_in, check_out) or 1
 
             accommodations = []
             for hotel in data.get('result', [])[:5]:
-                price = hotel.get('min_total_price', 0)
-
+                price_per_night = hotel.get('price_breakdown', {}).get('gross_price') or hotel.get('min_total_price') or 0
                 accommodations.append({
-                    "name": hotel.get('hotel_name'),
-                    "type": hotel.get('hotel_type'),
-                    "address": hotel.get('address'),
-                    "price_per_night": price,
-                    "total_price": price * nights,
-                    "amenities": hotel.get('hotel_facilities', [])[:5],
-                    "booking_url": hotel.get('url')
+                    "name": hotel.get('hotel_name', 'Unknown'),
+                    "type": hotel.get('accommodation_type_name', 'Hotel'),
+                    "address": hotel.get('address', ''),
+                    "rating": float(hotel.get('review_score') or 0),
+                    "price_per_night": round(float(price_per_night), 2),
+                    "total_price": round(float(price_per_night) * nights, 2),
+                    "amenities": [f.get('name', '') for f in hotel.get('hotel_facilities_filtered', [])[:5]],
+                    "booking_url": hotel.get('url', '')
                 })
 
-            return json.dumps({
-                "success": True,
-                "data": {"accommodations": accommodations}
-            })
+            return json.dumps({"success": True, "data": {"accommodations": accommodations}})
 
         except Exception as e:
-            return json.dumps({
-                "success": False,
-                "error": str(e)
-            })
+            return json.dumps({"success": False, "error": str(e)})
 
     def _days_between(self, check_in: str, check_out: str) -> int:
         from datetime import datetime

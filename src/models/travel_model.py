@@ -72,6 +72,7 @@ class AccommodationOption(BaseModel):
     name: str
     type: str
     address: str
+    rating: float = Field(default=0.0, ge=0, le=10)
     price_per_night: float = Field(ge=0)
     total_price: float = Field(ge=0)
     amenities: List[str] = Field(default_factory=list)
