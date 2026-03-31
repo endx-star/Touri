@@ -11,7 +11,7 @@ import asyncio
 
 # Page configuration
 st.set_page_config(
-    page_title="AI Travel Planner",
+    page_title="Touri AI Travel Planner",
     page_icon="✈️",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -61,7 +61,7 @@ if 'adjustment_mode' not in st.session_state:
 
 def main():
     # Header
-    st.markdown('<h1 class="main-header">AI Travel Planner</h1>', unsafe_allow_html=True)
+    st.markdown('<h1 class="main-header">Touri</h1>', unsafe_allow_html=True)
     st.markdown("### Your Personal AI-Powered Travel Assistant")
     
     # Sidebar for inputs
@@ -74,9 +74,9 @@ def main():
         
         col1, col2 = st.columns(2)
         with col1:
-            start_date = st.date_input("Start Date", min_value=datetime.now().date())
+            start_date = st.date_input("Departure Date", min_value=datetime.now().date())
         with col2:
-            end_date = st.date_input("End Date", min_value=start_date)
+            end_date = st.date_input("Return Date", min_value=datetime.now().date() + timedelta(days=1))
         
         # Budget
         budget = st.number_input("Total Budget", min_value=100, value=3000, step=100)
@@ -115,11 +115,11 @@ def main():
         )
         
         # Generate plan button
-        generate_button = st.button("Generate Travel Plan", type="primary", width='stretch')
+        generate_button = st.button("Plan My Trip", type="primary", width='stretch')
     
     # Main content area
     if generate_button:
-        with st.spinner("AI Agents are planning your perfect trip..."):
+        with st.spinner("Touri is planning your perfect trip..."):
             # Create preferences object
             preferences = TravelPreferences(
                 travel_style=TravelStyle(travel_style),
@@ -183,14 +183,20 @@ def display_travel_plan(plan):
         
         # Budget breakdown chart
         st.subheader("💰 Budget Breakdown")
-        budget_data = plan['budget_summary']
+        budget_data = plan.get('budget_summary')
+        if not budget_data:
+            flight_cost = sum(f.get('price', 0) for f in plan.get('flights', []))
+            acc_cost = sum(a.get('total_price', 0) for a in plan.get('accommodations', []))
+            act_cost = sum(d.get('total_cost', 0) for d in plan.get('daily_itinerary', []))
+            budget_data = {"Flights": flight_cost, "Accommodation": acc_cost, "Activities": act_cost}
         
-        fig = px.pie(
-            values=list(budget_data.values()),
-            names=list(budget_data.keys()),
-            title="Budget Distribution"
-        )
-        st.plotly_chart(fig, width='stretch')
+        if any(v > 0 for v in budget_data.values()):
+            fig = px.pie(
+                values=list(budget_data.values()),
+                names=list(budget_data.keys()),
+                title="Budget Distribution"
+            )
+            st.plotly_chart(fig, width='stretch')
         
         # Weather forecast
         if plan.get('weather_forecast'):

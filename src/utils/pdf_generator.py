@@ -42,12 +42,18 @@ class PDFGenerator:
         
         # Budget section
         story.append(Paragraph("Budget Breakdown", styles['Heading2']))
+        bs = plan.get('budget_summary') or {
+            'flights': sum(f.get('price', 0) for f in plan.get('flights', [])),
+            'accommodation': sum(a.get('total_price', 0) for a in plan.get('accommodations', [])),
+            'activities': sum(d.get('total_cost', 0) for d in plan.get('daily_itinerary', [])),
+        }
+        bs.setdefault('total', bs.get('flights', 0) + bs.get('accommodation', 0) + bs.get('activities', 0))
         budget_data = [
             ['Category', 'Amount'],
-            ['Flights', f"{plan['currency']} {plan['budget_summary']['flights']:,.2f}"],
-            ['Accommodation', f"{plan['currency']} {plan['budget_summary']['accommodation']:,.2f}"],
-            ['Activities', f"{plan['currency']} {plan['budget_summary']['activities']:,.2f}"],
-            ['Total', f"{plan['currency']} {plan['budget_summary']['total']:,.2f}"]
+            ['Flights', f"{plan['currency']} {bs['flights']:,.2f}"],
+            ['Accommodation', f"{plan['currency']} {bs['accommodation']:,.2f}"],
+            ['Activities', f"{plan['currency']} {bs['activities']:,.2f}"],
+            ['Total', f"{plan['currency']} {bs['total']:,.2f}"]
         ]
         
         budget_table = Table(budget_data, colWidths=[2*inch, 2*inch])

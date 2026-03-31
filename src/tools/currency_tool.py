@@ -1,51 +1,47 @@
+# src/tools/currency_tool.py
+
 from crewai.tools import BaseTool
-from typing import Dict, Any
+from typing import Dict, Any, Type
 import requests
 import os
+import json
+from pydantic import BaseModel, Field
+
+
+class CurrencyConverterInput(BaseModel):
+    amount: float = Field(..., description="The amount to convert")
+    from_currency: str = Field(..., description="Source currency code (e.g. 'USD')")
+    to_currency: str = Field(..., description="Target currency code (e.g. 'EUR')")
+
 
 class CurrencyConverterTool(BaseTool):
-    """Real-time currency conversion using ExchangeRate-API"""
     name: str = "Currency Converter"
-    description: str = "Convert currencies using real-time exchange rates"
-    
-    def _run(self, amount: float, from_currency: str, to_currency: str) -> Dict[str, Any]:
-        """
-        Convert currency with live rates
-        """
+    description: str = "Converts an amount from one currency to another using live exchange rates."
+    args_schema: Type[BaseModel] = CurrencyConverterInput
+
+    def _run(self, amount: float, from_currency: str, to_currency: str) -> str:
         api_key = os.getenv('EXCHANGE_RATE_API_KEY')
-        
+
         if not api_key:
-            # Mock conversion
-            mock_rates = {
-                "USD": 1.0,
-                "EUR": 0.85,
-                "GBP": 0.73,
-                "JPY": 110.0,
-                "CAD": 1.25
-            }
-            
-            converted = amount * mock_rates.get(to_currency, 1.0) / mock_rates.get(from_currency, 1.0)
-            
-            return {
-                "amount": amount,
-                "from": from_currency,
-                "to": to_currency,
-                "converted_amount": round(converted, 2),
-                "rate": mock_rates.get(to_currency, 1.0) / mock_rates.get(from_currency, 1.0)
-            }
-        
-        url = f"https://v6.exchangerate-api.com/v6/{api_key}/pair/{from_currency}/{to_currency}/{amount}"
-        
+            return json.dumps({
+                "success": False,
+                "error": "EXCHANGE_RATE_API_KEY not configured"
+            })
+
         try:
-            response = requests.get(url)
-            data = response.json()
-            
-            return {
-                "amount": amount,
-                "from": from_currency,
-                "to": to_currency,
-                "converted_amount": data['conversion_result'],
-                "rate": data['conversion_rate']
-            }
+            url = f"https://v6.exchangerate-api.com/v6/{api_key}/pair/{from_currency}/{to_currency}/{amount}"
+            data = requests.get(url).json()
+
+            return json.dumps({
+                "success": True,
+                "data": {
+                    "converted_amount": data.get("conversion_result"),
+                    "rate": data.get("conversion_rate")
+                }
+            })
+
         except Exception as e:
-            return {"error": str(e)}
+            return json.dumps({
+                "success": False,
+                "error": str(e)
+            })
