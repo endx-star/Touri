@@ -214,13 +214,13 @@ def display_travel_plan(plan):
         st.subheader("✈️ Flight Options")
         
         for i, flight in enumerate(plan['flights']):
-            with st.expander(f"Option {i+1}: {flight['airline']} - ${flight['price']}"):
+            with st.expander(f"Option {i+1}: {flight.get('airline','Unknown')} - ${flight.get('price', 0)}"):
                 col1, col2 = st.columns(2)
                 with col1:
-                    st.write(f"**Departure:** {flight['departure_time']}")
-                    st.write(f"**Duration:** {flight['duration']}")
+                    st.write(f"**Departure:** {flight.get('departure_time', 'N/A')}")
+                    st.write(f"**Duration:** {flight.get('duration', 'N/A')}")
                 with col2:
-                    st.write(f"**Stops:** {flight['stops']}")
+                    st.write(f"**Stops:** {flight.get('stops', 0)}")
                     if flight.get('booking_url'):
                         st.markdown(f"[Book Now]({flight['booking_url']})")
     
@@ -228,15 +228,15 @@ def display_travel_plan(plan):
         st.subheader("🏨 Accommodation Options")
         
         for i, acc in enumerate(plan['accommodations']):
-            with st.expander(f"Option {i+1}: {acc['name']} - ⭐ {acc['rating']}/5"):
+            with st.expander(f"Option {i+1}: {acc.get('name','Unknown')} - ⭐ {acc.get('rating', 0)}/5"):
                 col1, col2 = st.columns(2)
                 with col1:
-                    st.write(f"**Type:** {acc['type']}")
-                    st.write(f"**Address:** {acc['address']}")
-                    st.write(f"**Price per night:** ${acc['price_per_night']}")
+                    st.write(f"**Type:** {acc.get('type', 'N/A')}")
+                    st.write(f"**Address:** {acc.get('address', 'N/A')}")
+                    st.write(f"**Price per night:** ${acc.get('price_per_night', 0)}")
                 with col2:
-                    st.write(f"**Total:** ${acc['total_price']}")
-                    st.write(f"**Amenities:** {', '.join(acc['amenities'][:3])}")
+                    st.write(f"**Total:** ${acc.get('total_price', 0)}")
+                    st.write(f"**Amenities:** {', '.join(acc.get('amenities', [])[:3])}")
                     if acc.get('booking_url'):
                         st.markdown(f"[Book Now]({acc['booking_url']})")
     

@@ -60,11 +60,12 @@ class DailyItinerary(BaseModel):
     
 class FlightOption(BaseModel):
     airline: str
-    flight_number: str
+    flight_number: str = Field(default='')
     departure_time: str
     arrival_time: str
-    duration: str
+    duration: str = Field(default='')
     price: float = Field(ge=0)
+    stops: int = Field(default=0)
     layover_cities: List[str] = Field(default_factory=list)
     booking_url: Optional[str] = None
     
