@@ -62,7 +62,7 @@ if 'adjustment_mode' not in st.session_state:
 def main():
     # Header
     st.markdown('<h1 class="main-header">Touri</h1>', unsafe_allow_html=True)
-    st.markdown("### Your Personal AI-Powered Travel Assistant")
+    st.markdown("### Your Personal AI-Powered Travel Planner")
     
     # Sidebar for inputs
     with st.sidebar:
@@ -167,7 +167,7 @@ def display_travel_plan(plan):
         col1, col2, col3 = st.columns(3)
         
         with col1:
-            st.metric("Destination", f"{plan['destination_city']} ✈️")
+            st.metric("Destination", f"{plan['destination_city']}")
             st.metric("Duration", f"{plan['total_days']} days")
         
         with col2:
@@ -199,10 +199,13 @@ def display_travel_plan(plan):
             st.plotly_chart(fig, width='stretch')
         
         # Weather forecast
-        if plan.get('weather_forecast'):
+        if plan.get('weather_forecast') and plan['weather_forecast'].get('forecast'):
             st.subheader("🌤️ Weather Forecast")
-            weather_df = pd.DataFrame(plan['weather_forecast']['forecast']).T
-            st.dataframe(weather_df)
+            try:
+                weather_df = pd.DataFrame(plan['weather_forecast']['forecast']).T
+                st.dataframe(weather_df)
+            except Exception:
+                st.info("Weather forecast data unavailable for the selected dates.")
         
         # Travel tips
         if plan.get('tips'):
@@ -228,7 +231,7 @@ def display_travel_plan(plan):
         st.subheader("🏨 Accommodation Options")
         
         for i, acc in enumerate(plan['accommodations']):
-            with st.expander(f"Option {i+1}: {acc.get('name','Unknown')} - ⭐ {acc.get('rating', 0)}/5"):
+            with st.expander(f"Option {i+1}: {acc.get('name','Unknown')} - ⭐ {acc.get('rating', 0)}"):
                 col1, col2 = st.columns(2)
                 with col1:
                     st.write(f"**Type:** {acc.get('type', 'N/A')}")
@@ -265,7 +268,7 @@ def display_travel_plan(plan):
                 st.write(f"**Daily Total:** ${day['total_cost']}")
     
     # Action buttons
-    col1, col2, col3 = st.columns(3)
+    col1, col2 = st.columns(2)
     
     with col1:
         if st.button("📥 Download PDF Plan", width='stretch'):
@@ -279,32 +282,9 @@ def display_travel_plan(plan):
                 )
     
     with col2:
-        if st.button("🔄 Request Adjustments", width='stretch'):
-            st.session_state.adjustment_mode = True
-            st.rerun()
-    
-    with col3:
         if st.button("✨ New Plan", width='stretch'):
             st.session_state.travel_plan = None
-            st.session_state.adjustment_mode = False
             st.rerun()
-    
-    # Adjustment mode
-    if st.session_state.adjustment_mode:
-        st.markdown("---")
-        st.subheader("✏️ Request Plan Adjustments")
-        
-        adjustment_text = st.text_area(
-            "What would you like to adjust?",
-            placeholder="e.g., Add more outdoor activities, Reduce budget for accommodations, Include more local cuisine experiences..."
-        )
-        
-        if st.button("Apply Adjustments"):
-            with st.spinner("Making adjustments..."):
-                # Here you would call the agent with adjustment request
-                st.success("Adjustments applied! Your plan has been updated.")
-                st.session_state.adjustment_mode = False
-                st.rerun()
 
 if __name__ == "__main__":
     main()

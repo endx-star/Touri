@@ -3,6 +3,8 @@
 from crewai import Crew, Process, Task
 from typing import Dict, Any
 import uuid
+import time
+import litellm
 from datetime import datetime
 from ..agents.flight_agent import FlightAgent
 from ..agents.accommodation_agent import AccommodationAgent
@@ -14,9 +16,20 @@ import json
 
 logger = logging.getLogger(__name__)
 
+# Configure LiteLLM to retry on rate limits with backoff
+litellm.num_retries = 6
+litellm.request_timeout = 120
+
 
 def safe_parse_json(text: str):
     try:
+        # Strip markdown code blocks if present
+        text = text.strip()
+        if text.startswith("```"):
+            text = text.split("```")[1]
+            if text.startswith("json"):
+                text = text[4:]
+        text = text.strip()
         return json.loads(text)
     except Exception:
         logger.error("JSON parsing failed", exc_info=True)
@@ -60,114 +73,41 @@ class TravelCrew:
 
         # Create tasks
         flight_task = Task(
-            description=f"""
-            Find REAL flights using your available tools.
-
-            Route: {departure_city} → {destination_city}
-            Dates: {start_date} to {end_date}
-            Budget: {budget * 0.3} {currency}
-            Class: {preferences.flight_class}
-
-            ⚠️ Rules:
-            - MUST use tools
-            - DO NOT invent data
-            - Return ONLY JSON
-
-            Format:
-            {{
-              "flights": [
-                {{
-                  "airline": "",
-                  "flight_number": "",
-                  "departure_time": "",
-                  "arrival_time": "",
-                  "duration": "",
-                  "price": 0,
-                  "layover_cities": [],
-                  "booking_url": ""
-                }}
-              ]
-            }}
-            """,
+            description=f"""Search for flights: {departure_city} to {destination_city}, {start_date} to {end_date}, {preferences.flight_class}, budget {budget * 0.3:.0f} {currency}.
+Use your flight search tool. Return ONLY this JSON:
+{{"flights": [{{"airline": "", "flight_number": "", "departure_time": "", "arrival_time": "", "duration": "", "price": 0, "stops": 0, "layover_cities": [], "booking_url": ""}}]}}""",
             agent=self.flight_agent,
-            expected_output="Valid JSON flights"
+            expected_output="Valid JSON with flights array"
         )
         accommodation_task = Task(
-            description=f"""
-            Find REAL accommodations using your tools.
-
-            Location: {destination_city}
-            Dates: {start_date} to {end_date}
-            Budget: {budget * 0.35} {currency}
-            Preference: {preferences.accommodation_preference}
-
-            ⚠️ Return ONLY JSON:
-
-            {{
-              "accommodations": [
-                {{
-                  "name": "",
-                  "type": "",
-                  "address": "",
-                  "price_per_night": 0,
-                  "total_price": 0,
-                  "amenities": [],
-                  "booking_url": ""
-                }}
-              ]
-            }}
-            """,
+            description=f"""Search for hotels in {destination_city}, check-in {start_date}, check-out {end_date}, {preferences.accommodation_preference}, budget {budget * 0.35:.0f} {currency}.
+Use your hotel search tool. Return ONLY this JSON:
+{{"accommodations": [{{"name": "", "type": "", "address": "", "rating": 0, "price_per_night": 0, "total_price": 0, "amenities": [], "booking_url": ""}}]}}""",
             agent=self.accommodation_agent,
-            expected_output="Valid JSON accommodations"
+            expected_output="Valid JSON with accommodations array"
         )
-
         itinerary_task = Task(
-            description=f"""
-            Create itinerary using tools (weather, etc).
-
-            Destination: {destination_city}
-            Days: {total_days}
-            Interests: {preferences.interests}
-
-           Return ONLY JSON:
-
-            {{
-              "daily_itinerary": [
-                {{
-                  "day_number": 1,
-                  "date": "YYYY-MM-DD",
-                  "activities": [
-                    {{
-                      "name": "",
-                      "description": "",
-                      "duration_hours": 0,
-                      "cost": 0,
-                      "location": "",
-                      "category": ""
-                    }}
-                  ],
-                  "meals": {{}},
-                  "total_cost": 0
-                }}
-              ]
-            }}
-            """,
+            description=f"""Create a {total_days}-day itinerary for {destination_city}. Interests: {preferences.interests}.
+Use weather tool if available. Return ONLY this JSON:
+{{"daily_itinerary": [{{"day_number": 1, "date": "YYYY-MM-DD", "activities": [{{"name": "", "description": "", "duration_hours": 0, "cost": 0, "location": "", "category": ""}}], "meals": {{}}, "total_cost": 0}}]}}""",
             agent=self.itinerary_agent,
-            expected_output="Valid JSON itinerary"
+            expected_output="Valid JSON with daily_itinerary array"
         )
 
-        # Create and run crew
-        travel_crew = Crew(
-            agents=[self.flight_agent,
-                    self.accommodation_agent, self.itinerary_agent],
-            tasks=[flight_task, accommodation_task, itinerary_task],
-            process=Process.sequential,
-            verbose=True,
-            tracing=True
-        )
-
-        # Execute planning
-        travel_crew.kickoff()
+        # Run tasks sequentially with pauses to avoid TPM rate limits
+        for task, label in [
+            (flight_task, "flights"),
+            (accommodation_task, "accommodations"),
+            (itinerary_task, "itinerary")
+        ]:
+            mini_crew = Crew(
+                agents=[task.agent],
+                tasks=[task],
+                process=Process.sequential,
+                verbose=False,
+            )
+            self._kickoff_with_retry(mini_crew, label)
+            time.sleep(12)  # pause between tasks to let TPM window reset
 
         task_outputs = {
             "flights": flight_task.output.raw,
@@ -188,11 +128,51 @@ class TravelCrew:
             preferences=preferences
         )
 
+    def _kickoff_with_retry(self, crew: Crew, label: str, max_attempts: int = 5):
+        """Kickoff a crew with exponential backoff on rate limit errors."""
+        for attempt in range(max_attempts):
+            try:
+                crew.kickoff()
+                return
+            except Exception as e:
+                if "rate_limit_exceeded" in str(e) or "RateLimitError" in type(e).__name__:
+                    wait = 15 * (2 ** attempt)  # 15, 30, 60, 120, 240s
+                    logger.warning(f"[{label}] Rate limit hit, waiting {wait}s (attempt {attempt + 1}/{max_attempts})")
+                    time.sleep(wait)
+                    if attempt == max_attempts - 1:
+                        raise
+                else:
+                    raise
+
     def _create_travel_plan(self, task_outputs: Dict[str, Any], **kwargs):
 
         flights_data = safe_parse_json(task_outputs["flights"])
         accommodations_data = safe_parse_json(task_outputs["accommodations"])
         itinerary_data = safe_parse_json(task_outputs["itinerary"])
+
+        # Fetch weather forecast directly
+        weather_forecast = {}
+        try:
+            from ..tools.weather_tool import WeatherTool
+            weather_result = safe_parse_json(
+                WeatherTool()._run(
+                    city=kwargs["destination_city"],
+                    start_date=kwargs["start_date"],
+                    end_date=kwargs["end_date"]
+                )
+            )
+            if weather_result.get("success"):
+                weather_forecast = weather_result.get("data", {})
+        except Exception:
+            logger.warning("Weather fetch failed, skipping forecast")
+
+        # Extract tips from itinerary data or use defaults
+        tips = itinerary_data.get("tips", [
+            f"Best time to visit {kwargs['destination_city']} — check local events for your dates.",
+            "Book popular attractions in advance to avoid queues.",
+            "Keep a copy of your travel documents in cloud storage.",
+            "Notify your bank before travelling internationally.",
+        ])
 
         plan_data = {
             "id": str(uuid.uuid4()),
@@ -207,9 +187,8 @@ class TravelCrew:
             "flights": flights_data.get("flights", []),
             "accommodations": accommodations_data.get("accommodations", []),
             "daily_itinerary": itinerary_data.get("daily_itinerary", []),
-
-            "weather_forecast": {},
-            "tips": []
+            "weather_forecast": weather_forecast,
+            "tips": tips
         }
 
         travel_plan = TravelPlan(**plan_data)

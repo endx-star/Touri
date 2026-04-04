@@ -3,7 +3,7 @@
 Base Travel Agent with Groq LLM 
 """
 
-from crewai import Agent
+from crewai import Agent, LLM
 from typing import List, Optional
 import os
 import logging
@@ -55,13 +55,16 @@ class BaseTravelAgent:
 
         if not api_key:
             logger.error("GROQ_API_KEY not found in environment variables!")
-            logger.error("Please add it to your .env file")
-            logger.error("Get your key from: https://console.groq.com/keys")
+            self.llm = None
             self.llm_string = None
         else:
             logger.info(f"Groq API key found: {api_key[:10]}...")
-            # Set the LLM string with groq/ prefix for LiteLLM
             self.llm_string = f"groq/{self.model_name}"
+            self.llm = LLM(
+                model=self.llm_string,
+                temperature=self.temperature,
+                max_retries=6,
+            )
 
     def _log_config(self):
         """Log the current configuration"""
@@ -78,14 +81,9 @@ class BaseTravelAgent:
 
         logger.info("=" * 50)
 
-    def get_llm(self) -> Optional[str]:
-        """
-        Get the LLM string for CrewAI
-
-        Returns:
-            LLM string (groq/{model_name}) or None if not available
-        """
-        return self.llm_string
+    def get_llm(self):
+        """Get the LLM object for CrewAI"""
+        return self.llm
 
     def create_agent(self, role: str, goal: str, backstory: str,
                      tools: Optional[List] = None, verbose: bool = True,
@@ -124,11 +122,11 @@ class BaseTravelAgent:
                 goal=enhanced_goal,
                 backstory=backstory,
                 tools=final_tools,
-                llm=llm_string,  # Format: groq/llama-3.3-70b-versatile
-                verbose=verbose,
+                llm=llm_string,
+                verbose=False,
                 allow_delegation=False,
-                max_iter=max_iter,
-                memory=False,  # IMPORTANT: Disable memory to avoid OpenAI embeddings
+                max_iter=1,
+                memory=False,
             )
             logger.debug(
                 f"Created agent '{role}' with Groq LLM: {self.model_name}")
