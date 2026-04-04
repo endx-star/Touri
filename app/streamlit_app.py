@@ -269,17 +269,17 @@ def display_travel_plan(plan):
     
     # Action buttons
     col1, col2 = st.columns(2)
-    
+
     with col1:
-        if st.button("📥 Download PDF Plan", width='stretch'):
-            with st.spinner("Generating PDF..."):
-                pdf = PDFGenerator.generate_travel_plan(plan)
-                st.download_button(
-                    label="Download PDF",
-                    data=pdf,
-                    file_name=f"travel_plan_{plan['destination_city']}.pdf",
-                    mime="application/pdf"
-                )
+        with st.spinner("Preparing PDF..."):
+            pdf = PDFGenerator.generate_travel_plan(plan)
+        st.download_button(
+            label="📥 Download PDF Plan",
+            data=pdf,
+            file_name=f"travel_plan_{plan['destination_city']}.pdf",
+            mime="application/pdf",
+            use_container_width=True
+        )
     
     with col2:
         if st.button("✨ New Plan", width='stretch'):

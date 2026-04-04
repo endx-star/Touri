@@ -23,16 +23,27 @@ litellm.request_timeout = 120
 
 def safe_parse_json(text: str):
     try:
-        # Strip markdown code blocks if present
+        if not text or not text.strip():
+            logger.warning("safe_parse_json received empty text")
+            return {}
         text = text.strip()
+
+        # Strip markdown code blocks
         if text.startswith("```"):
             text = text.split("```")[1]
             if text.startswith("json"):
                 text = text[4:]
-        text = text.strip()
+            text = text.strip()
+
+        # Extract first JSON object or array from text (handles prose prefix/suffix)
+        import re
+        match = re.search(r'(\{.*\}|\[.*\])', text, re.DOTALL)
+        if match:
+            text = match.group(1)
+
         return json.loads(text)
     except Exception:
-        logger.error("JSON parsing failed", exc_info=True)
+        logger.error(f"JSON parsing failed for text: {repr(text[:200])}", exc_info=True)
         return {}
 
 
@@ -110,9 +121,9 @@ Use weather tool if available. Return ONLY this JSON:
             time.sleep(12)  # pause between tasks to let TPM window reset
 
         task_outputs = {
-            "flights": flight_task.output.raw,
-            "accommodations": accommodation_task.output.raw,
-            "itinerary": itinerary_task.output.raw
+            "flights": flight_task.output.raw if flight_task.output else "",
+            "accommodations": accommodation_task.output.raw if accommodation_task.output else "",
+            "itinerary": itinerary_task.output.raw if itinerary_task.output else ""
         }
 
         # Parse results and create TravelPlan object
