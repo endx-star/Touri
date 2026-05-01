@@ -80,10 +80,25 @@ def main():
         
         # Budget
         budget = st.number_input("Total Budget", min_value=100, value=3000, step=100)
-        currency = st.selectbox("Currency", ["USD", "EUR", "GBP", "JPY", "CAD"])
+        currency = st.selectbox("Currency", [
+            "USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "HKD", "NZD",
+            "SEK", "KRW", "SGD", "NOK", "MXN", "INR", "RUB", "ZAR", "BRL", "AED",
+            "SAR", "MYR", "THB", "IDR", "TRY", "PLN", "DKK", "HUF", "CZK", "ILS",
+            "CLP", "PHP", "ARS", "COP", "PEN", "VND", "EGP", "NGN", "PKR", "BDT",
+            "UAH", "KWD", "QAR", "OMR", "BHD", "JOD", "LBP", "MAD", "TND", "GHS",
+            "KES", "TZS", "UGX", "ETB", "XOF", "XAF", "DZD", "LYD", "SDG", "AOA",
+            "MZN", "ZMW", "BWP", "NAD", "MUR", "SCR", "MDL", "GEL", "AMD", "AZN",
+            "KZT", "UZS", "TMT", "KGS", "TJS", "MNT", "BYN", "RSD", "HRK", "BGN",
+            "RON", "ALL", "MKD", "BAM", "ISK", "HNL", "GTQ", "CRC", "PAB", "DOP",
+            "TTD", "JMD", "BBD", "BSD", "BZD", "GYD", "SRD", "AWG", "ANG", "HTG",
+            "CUP", "NIO", "SVC", "BOB", "PYG", "UYU", "VES", "FJD", "PGK", "WST",
+            "TOP", "VUV", "SBD", "KID", "MMK", "KHR", "LAK", "BND", "MVR", "NPR",
+            "LKR", "AFN", "IRR", "IQD", "SYP", "YER", "DJF", "SOS", "ERN", "STN",
+            "CVE", "GMD", "GNF", "SLL", "LRD", "MWK", "RWF", "BIF", "KMF", "MGA",
+        ])
         
         # Preferences
-        st.subheader("🎯 Travel Preferences")
+        st.subheader("Travel Preferences")
         
         travel_style = st.select_slider(
             "Travel Style",
@@ -126,10 +141,7 @@ def main():
                 accommodation_preference=AccommodationPreference(accommodation),
                 flight_class=FlightClass(flight_class),
                 meal_plan=MealPlan(meal_plan),
-                interests=interests,
-                dietary_restrictions=[],
-                accessibility_needs=[],
-                preferred_activities=interests
+                interests=interests
             )
             
             # Initialize travel crew
@@ -161,7 +173,7 @@ def display_travel_plan(plan):
     """Display the generated travel plan"""
     
     # Top section with tabs
-    tab1, tab2, tab3, tab4 = st.tabs(["📋 Overview", "✈️ Flights", "🏨 Accommodation", "🗓️ Itinerary"])
+    tab1, tab2, tab3, tab4 = st.tabs(["📋 Overview", "✈️ Flight", "🏨 Accommodation", "🗓️ Itinerary"])
     
     with tab1:
         col1, col2, col3 = st.columns(3)
@@ -194,7 +206,7 @@ def display_travel_plan(plan):
             fig = px.pie(
                 values=list(budget_data.values()),
                 names=list(budget_data.keys()),
-                title="Budget Distribution"
+                # title="Budget Distribution"
             )
             st.plotly_chart(fig, width='stretch')
         
@@ -213,11 +225,9 @@ def display_travel_plan(plan):
             for tip in plan['tips']:
                 st.info(tip)
     
-    with tab2:
-        st.subheader("✈️ Flight Options")
-        
+    with tab2:        
         for i, flight in enumerate(plan['flights']):
-            with st.expander(f"Option {i+1}: {flight.get('airline','Unknown')} - ${flight.get('price', 0)}"):
+            with st.expander(f"{flight.get('airline','Unknown')} - ${flight.get('price', 0)}"):
                 col1, col2 = st.columns(2)
                 with col1:
                     st.write(f"**Departure:** {flight.get('departure_time', 'N/A')}")
@@ -228,10 +238,8 @@ def display_travel_plan(plan):
                         st.markdown(f"[Book Now]({flight['booking_url']})")
     
     with tab3:
-        st.subheader("🏨 Accommodation Options")
-        
         for i, acc in enumerate(plan['accommodations']):
-            with st.expander(f"Option {i+1}: {acc.get('name','Unknown')} - ⭐ {acc.get('rating', 0)}"):
+            with st.expander(f"{acc.get('name','Unknown')} - ⭐ {acc.get('rating', 0)}"):
                 col1, col2 = st.columns(2)
                 with col1:
                     st.write(f"**Type:** {acc.get('type', 'N/A')}")
@@ -257,7 +265,7 @@ def display_travel_plan(plan):
                     with col2:
                         st.write(f"⏱️ {activity['duration_hours']} hrs")
                     with col3:
-                        st.write(f"💰 ${activity['cost']}")
+                        st.write(f"� ${activity['cost']}")
                     st.divider()
                 
                 if day.get('meals'):
@@ -266,25 +274,23 @@ def display_travel_plan(plan):
                         st.write(f"- {meal_type}: {suggestion}")
                 
                 st.write(f"**Daily Total:** ${day['total_cost']}")
-    
-    # Action buttons
-    col1, col2 = st.columns(2)
 
-    with col1:
-        with st.spinner("Preparing PDF..."):
-            pdf = PDFGenerator.generate_travel_plan(plan)
-        st.download_button(
-            label="📥 Download PDF Plan",
-            data=pdf,
-            file_name=f"travel_plan_{plan['destination_city']}.pdf",
-            mime="application/pdf",
-            use_container_width=True
-        )
-    
-    with col2:
-        if st.button("✨ New Plan", width='stretch'):
-            st.session_state.travel_plan = None
-            st.rerun()
+        st.divider()
+        col1, col2 = st.columns(2)
+        with col1:
+            with st.spinner("Preparing PDF..."):
+                pdf = PDFGenerator.generate_travel_plan(plan)
+            st.download_button(
+                label="📥 Download PDF Plan",
+                data=pdf,
+                file_name=f"travel_plan_{plan['destination_city']}.pdf",
+                mime="application/pdf",
+                use_container_width=True
+            )
+        with col2:
+            if st.button("✨ New Plan", use_container_width=True):
+                st.session_state.travel_plan = None
+                st.rerun()
 
 if __name__ == "__main__":
     main()

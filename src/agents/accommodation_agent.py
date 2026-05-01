@@ -18,29 +18,6 @@ class AccommodationAgent(BaseTravelAgent):
     def create(self) -> Agent:
         return self.create_agent(
             role="Accommodation Specialist",
-            goal="""
-            Find real accommodations using tools.
-
-            OUTPUT FORMAT (STRICT JSON):
-            {
-            "accommodations": [
-                {
-                "name": "string",
-                "type": "string",
-                "address": "string",
-                "price_per_night": number,
-                "total_price": number,
-                "amenities": [],
-                "booking_url": "string"
-                }
-            ]
-            }
-            """,
-            backstory="""
-            You are a hotel booking expert.
-
-            CRITICAL:
-            - MUST use booking tool
-            - DO NOT invent accommodations
-            """
+            goal="Find the best single hotel option using the booking search tool. Return ONLY one accommodation as JSON: {\"accommodations\": [{...}]}.",
+            backstory="You are a hotel booking expert. Always call the booking tool and return the best result as JSON."
         )

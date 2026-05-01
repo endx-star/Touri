@@ -40,7 +40,7 @@ def check_environment():
 def main():
     """Main function to run the application"""
     print("=" * 60)
-    print("AI Travel Planner - Powered by Google Gemini")
+    print("AI Travel Planner - Powered by Groq")
     print("=" * 60)
     print()
     

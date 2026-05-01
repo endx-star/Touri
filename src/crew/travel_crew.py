@@ -5,7 +5,7 @@ from typing import Dict, Any
 import uuid
 import time
 import litellm
-from datetime import datetime
+from datetime import datetime, timedelta
 from ..agents.flight_agent import FlightAgent
 from ..agents.accommodation_agent import AccommodationAgent
 from ..agents.itinerary_agent import ItineraryAgent
@@ -35,13 +35,33 @@ def safe_parse_json(text: str):
                 text = text[4:]
             text = text.strip()
 
-        # Extract first JSON object or array from text (handles prose prefix/suffix)
-        import re
-        match = re.search(r'(\{.*\}|\[.*\])', text, re.DOTALL)
-        if match:
-            text = match.group(1)
-
-        return json.loads(text)
+        # Find the first complete balanced JSON object or array
+        for start_char, end_char in [('{', '}'), ('[', ']')]:
+            start = text.find(start_char)
+            if start == -1:
+                continue
+            depth = 0
+            in_string = False
+            escape = False
+            for i, ch in enumerate(text[start:], start):
+                if escape:
+                    escape = False
+                    continue
+                if ch == '\\' and in_string:
+                    escape = True
+                    continue
+                if ch == '"':
+                    in_string = not in_string
+                    continue
+                if in_string:
+                    continue
+                if ch == start_char:
+                    depth += 1
+                elif ch == end_char:
+                    depth -= 1
+                    if depth == 0:
+                        return json.loads(text[start:i+1])
+        return {}
     except Exception:
         logger.error(f"JSON parsing failed for text: {repr(text[:200])}", exc_info=True)
         return {}
@@ -85,22 +105,23 @@ class TravelCrew:
         # Create tasks
         flight_task = Task(
             description=f"""Search for flights: {departure_city} to {destination_city}, {start_date} to {end_date}, {preferences.flight_class}, budget {budget * 0.3:.0f} {currency}.
-Use your flight search tool. Return ONLY this JSON:
+Use your flight search tool. Return ONLY this JSON with the best single flight option:
 {{"flights": [{{"airline": "", "flight_number": "", "departure_time": "", "arrival_time": "", "duration": "", "price": 0, "stops": 0, "layover_cities": [], "booking_url": ""}}]}}""",
             agent=self.flight_agent,
-            expected_output="Valid JSON with flights array"
+            expected_output="Valid JSON with flights array containing one flight"
         )
         accommodation_task = Task(
             description=f"""Search for hotels in {destination_city}, check-in {start_date}, check-out {end_date}, {preferences.accommodation_preference}, budget {budget * 0.35:.0f} {currency}.
-Use your hotel search tool. Return ONLY this JSON:
+Use your hotel search tool. Return ONLY this JSON with the best single accommodation option:
 {{"accommodations": [{{"name": "", "type": "", "address": "", "rating": 0, "price_per_night": 0, "total_price": 0, "amenities": [], "booking_url": ""}}]}}""",
             agent=self.accommodation_agent,
-            expected_output="Valid JSON with accommodations array"
+            expected_output="Valid JSON with accommodations array containing one hotel"
         )
         itinerary_task = Task(
             description=f"""Create a {total_days}-day itinerary for {destination_city}. Interests: {preferences.interests}.
+Trip starts on {start_date}. Each day's date must start from {start_date} and increment by 1 day.
 Use weather tool if available. Return ONLY this JSON:
-{{"daily_itinerary": [{{"day_number": 1, "date": "YYYY-MM-DD", "activities": [{{"name": "", "description": "", "duration_hours": 0, "cost": 0, "location": "", "category": ""}}], "meals": {{}}, "total_cost": 0}}]}}""",
+{{"daily_itinerary": [{{"day_number": 1, "date": "{start_date}", "activities": [{{"name": "", "description": "", "duration_hours": 0, "cost": 0, "location": "", "category": ""}}], "meals": {{}}, "total_cost": 0}}]}}""",
             agent=self.itinerary_agent,
             expected_output="Valid JSON with daily_itinerary array"
         )
@@ -185,6 +206,38 @@ Use weather tool if available. Return ONLY this JSON:
             "Notify your bank before travelling internationally.",
         ])
 
+        # Ensure itinerary dates match actual trip dates
+        itinerary = itinerary_data.get("daily_itinerary", [])
+        trip_start = datetime.strptime(kwargs["start_date"], "%Y-%m-%d")
+        for day in itinerary:
+            day_num = day.get("day_number", 1)
+            day["date"] = (trip_start + timedelta(days=day_num - 1)).strftime("%Y-%m-%d")
+
+        # Convert prices to user's selected currency if not USD
+        currency = kwargs["currency"]
+        if currency != "USD":
+            try:
+                from ..tools.currency_tool import CurrencyConverterTool
+                converter = CurrencyConverterTool()
+                rate_result = safe_parse_json(converter._run(amount=1, from_currency="USD", to_currency=currency))
+                rate = rate_result.get("data", {}).get("rate", 1.0) if rate_result.get("success") else 1.0
+
+                for flight in flights_data.get("flights", []):
+                    flight["price"] = round(flight.get("price", 0) * rate, 2)
+
+                for acc in accommodations_data.get("accommodations", []):
+                    acc["price_per_night"] = round(acc.get("price_per_night", 0) * rate, 2)
+                    acc["total_price"] = round(acc.get("total_price", 0) * rate, 2)
+
+                for day in itinerary:
+                    for activity in day.get("activities", []):
+                        activity["cost"] = round(activity.get("cost", 0) * rate, 2)
+                    day["total_cost"] = round(day.get("total_cost", 0) * rate, 2)
+
+                logger.info(f"Converted prices from USD to {currency} at rate {rate}")
+            except Exception:
+                logger.warning("Currency conversion failed, keeping USD prices")
+
         plan_data = {
             "id": str(uuid.uuid4()),
             "departure_city": kwargs["departure_city"],
@@ -197,7 +250,7 @@ Use weather tool if available. Return ONLY this JSON:
             "preferences": kwargs["preferences"],
             "flights": flights_data.get("flights", []),
             "accommodations": accommodations_data.get("accommodations", []),
-            "daily_itinerary": itinerary_data.get("daily_itinerary", []),
+            "daily_itinerary": itinerary,
             "weather_forecast": weather_forecast,
             "tips": tips
         }

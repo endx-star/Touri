@@ -18,30 +18,6 @@ class FlightAgent(BaseTravelAgent):
     def create(self) -> Agent:
         return self.create_agent(
             role="Flight Specialist",
-            goal="""
-            Find real flight options using tools.
-
-            OUTPUT FORMAT (STRICT JSON):
-            {
-            "flights": [
-                {
-                "airline": "string",
-                "flight_number": "string",
-                "departure_time": "YYYY-MM-DD HH:MM",
-                "arrival_time": "YYYY-MM-DD HH:MM",
-                "duration": "string",
-                "price": number,
-                "layover_cities": [],
-                "booking_url": "string"
-                }
-            ]
-            }
-            """,
-            backstory="""
-            You are a flight search expert.
-
-            CRITICAL:
-            - You MUST call the flight tool
-            - NEVER generate fake flights
-            """
+            goal="Find the best single flight option using the flight search tool. Return ONLY one flight as JSON: {\"flights\": [{...}]}.",
+            backstory="You are a flight search expert. Always call the flight tool and return the best result as JSON."
         )
